@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PETSPHERE</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+   * { margin: 0; padding: 0; box-sizing: border-box; }
+   html, body { height: 100%; font-family: 'Outfit', sans-serif; }
+   body { box-sizing: border-box; }
+   .gradient-bg { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); }
+   .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+   .nav-item { transition: all 0.3s ease; }
+   .nav-item:hover { transform: translateY(-2px); }
+   .nav-item.active { border-bottom: 3px solid #f97316; color: #f97316; }
+   .card-hover { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+   .card-hover:hover { transform: translateY(-8px) scale(1.02); box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+   .pet-modal { animation: slideUp 0.4s ease; }
+   @keyframes slideUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+   .fade-in { animation: fadeIn 0.5s ease; }
+   .chat-bubble { animation: slideUp 0.3s ease; }
+   ::-webkit-scrollbar { width: 8px; }
+   ::-webkit-scrollbar-track { background: #1a1a2e; }
+   ::-webkit-scrollbar-thumb { background: #f97316; border-radius: 4px; }
+   .section-page { display: none; }
+   .section-page.active { display: block; }
+   .typing-indicator span {
+     display: inline-block;
+     width: 8px; height: 8px;
+     background: #a78bfa;
+     border-radius: 50%;
+     margin: 0 2px;
+     animation: bounce 1.2s infinite;
+   }
+   .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+   .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+   @keyframes bounce { 0%, 80%, 100% { transform: translateY(0); } 40% { transform: translateY(-8px); } }
+  </style>
+ </head>
+ <body class="h-full gradient-bg text-white overflow-auto">
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="fixed inset-0 z-[200] flex items-center justify-center p-4" style="background: rgba(0,0,0,0.9); display: none;">
+   <div class="glass rounded-2xl max-w-md w-full p-8">
+    <div class="text-center mb-6">
+     <div class="w-16 h-16 bg-gradient-to-br from-orange-400 to-pink-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+      <span class="text-3xl">🐾</span>
+     </div>
+     <h2 class="text-2xl font-bold text-white">Welcome to PetSphere</h2>
+     <p class="text-gray-400 text-sm mt-1">Sign in or create an account</p>
+    </div>
+    <div class="flex gap-2 mb-6">
+     <button id="tab-login" onclick="switchTab('login')" class="flex-1 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium">Login</button>
+     <button id="tab-register" onclick="switchTab('register')" class="flex-1 py-2 rounded-lg bg-white/10 text-gray-300 text-sm font-medium">Register</button>
+    </div>
+    <div id="form-login">
+     <div class="space-y-4">
+      <input id="login-email" type="email" placeholder="Email address" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+      <input id="login-password" type="password" placeholder="Password" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+      <button onclick="handleLogin()" class="w-full bg-gradient-to-r from-orange-500 to-pink-500 rounded-xl py-3 font-medium text-white hover:opacity-90">Login</button>
+     </div>
+    </div>
+    <div id="form-register" class="hidden">
+     <div class="space-y-4">
+      <input id="register-name" type="text" placeholder="Full name" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+      <input id="register-email" type="email" placeholder="Email address" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+      <input id="register-password" type="password" placeholder="Password (min 6 characters)" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+      <button onclick="handleRegister()" class="w-full bg-gradient-to-r from-orange-500 to-pink-500 rounded-xl py-3 font-medium text-white hover:opacity-90">Create Account</button>
+     </div>
+    </div>
+    <p id="auth-message" class="text-center text-sm mt-4 text-red-400 hidden"></p>
+   </div>
+  </div>
+
+  <div id="app" class="w-full min-h-full flex flex-col">
+   <!-- Header -->
+   <header class="w-full sticky top-0 z-50 glass">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+     <div class="flex items-center gap-3">
+      <div class="w-10 h-10 bg-gradient-to-br from-orange-400 to-pink-500 rounded-xl flex items-center justify-center">
+       <i data-lucide="heart" class="w-5 h-5 text-white"></i>
+      </div>
+      <h1 class="text-2xl font-bold bg-gradient-to-r from-orange-400 to-pink-400 bg-clip-text text-transparent" style="font-family: 'Space Mono', monospace;">PETSPHERE</h1>
+     </div>
+     <div id="nav-user" class="flex items-center gap-3">
+      <button onclick="showAuthModal()" class="bg-gradient-to-r from-orange-500 to-pink-500 px-5 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity">Login</button>
+     </div>
+    </div>
+    <nav class="max-w-7xl mx-auto px-4 pb-2 overflow-x-auto">
+     <div class="flex gap-1 min-w-max">
+      <button class="nav-item active px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap" data-section="animals">🐾 Animals</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="adoption">🏠 Adoption</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="donation">💝 Donation Report</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="rescue">🚑 Rescue</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="veterinary">🏥 Veterinary</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="aichat">🤖 AI Chat</button>
+      <button class="nav-item px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap text-gray-300" data-section="clients">👥 Clients</button>
+     </div>
+    </nav>
+   </header>
+
+   <!-- Hero Section -->
+   <section class="w-full py-12 px-4 text-center">
+    <h2 class="text-4xl md:text-5xl font-bold mb-4">Every Pet Deserves a Home</h2>
+    <p class="text-gray-400 text-lg max-w-2xl mx-auto">Rescue. Adopt. Love. Join our mission to give every street animal a second chance at life.</p>
+    <div class="flex gap-4 justify-center mt-8 flex-wrap">
+     <div class="glass rounded-xl px-6 py-3 text-center"><span class="text-2xl font-bold text-orange-400">24</span><p class="text-xs text-gray-400">Pets Rescued</p></div>
+     <div class="glass rounded-xl px-6 py-3 text-center"><span class="text-2xl font-bold text-pink-400">18</span><p class="text-xs text-gray-400">Adopted</p></div>
+    </div>
+   </section>
+
+   <!-- Main Content -->
+   <main class="w-full flex-1 px-4 pb-8 max-w-7xl mx-auto">
+
+    <!-- SECTION 1: Animals -->
+    <div id="section-animals" class="section-page active fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="heart" class="w-6 h-6 text-orange-400"></i> Our Animals</h3>
+     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" id="animals-grid">
+      <p class="text-gray-400">Loading animals... (the server may take up to 60 seconds to wake up)</p>
+     </div>
+    </div>
+
+    <!-- SECTION 2: Adoption -->
+    <div id="section-adoption" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="home" class="w-6 h-6 text-pink-400"></i> Adoption Center</h3>
+     <div class="glass rounded-2xl p-6 mb-6">
+      <h4 class="text-xl font-semibold mb-4 text-orange-300">How to Adopt</h4>
+      <div class="grid md:grid-cols-4 gap-4 mb-6">
+       <div class="text-center p-4 rounded-xl bg-white/5"><div class="text-3xl mb-2">1️⃣</div><p class="text-sm">Browse available pets</p></div>
+       <div class="text-center p-4 rounded-xl bg-white/5"><div class="text-3xl mb-2">2️⃣</div><p class="text-sm">Submit application</p></div>
+       <div class="text-center p-4 rounded-xl bg-white/5"><div class="text-3xl mb-2">3️⃣</div><p class="text-sm">Home inspection</p></div>
+       <div class="text-center p-4 rounded-xl bg-white/5"><div class="text-3xl mb-2">4️⃣</div><p class="text-sm">Welcome home!</p></div>
+      </div>
+     </div>
+     <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="adoption-grid">
+      <p class="text-gray-400">Loading adoption data...</p>
+     </div>
+    </div>
+
+    <!-- SECTION 3: Donation Report -->
+    <div id="section-donation" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="gift" class="w-6 h-6 text-green-400"></i> Donation Reports</h3>
+     <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="donation-grid">
+      <p class="text-gray-400">Loading donations...</p>
+     </div>
+    </div>
+
+    <!-- SECTION 4: Rescue -->
+    <div id="section-rescue" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="alert-triangle" class="w-6 h-6 text-red-400"></i> Rescue Operations</h3>
+     <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="rescue-grid">
+      <p class="text-gray-400">Loading rescue operations...</p>
+     </div>
+    </div>
+
+    <!-- SECTION 5: Veterinary -->
+    <div id="section-veterinary" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="stethoscope" class="w-6 h-6 text-blue-400"></i> Veterinary Appointments</h3>
+     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="vet-grid">
+      <p class="text-gray-400">Loading appointments...</p>
+     </div>
+    </div>
+
+    <!-- SECTION 6: AI Chat -->
+    <div id="section-aichat" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="bot" class="w-6 h-6 text-purple-400"></i> AI Pet Assistant</h3>
+     <div class="glass rounded-2xl p-6 max-w-3xl mx-auto flex flex-col" style="height: 500px;">
+      <div id="chat-messages" class="flex-1 overflow-y-auto space-y-4 mb-4 pr-2">
+       <div class="chat-bubble flex gap-3">
+        <div class="w-8 h-8 bg-purple-500/30 rounded-full flex items-center justify-center flex-shrink-0"><i data-lucide="bot" class="w-4 h-4 text-purple-300"></i></div>
+        <div class="glass rounded-xl rounded-tl-none p-3 text-sm text-gray-200 max-w-[80%]">Hello! I'm PetSphere AI. Ask me about pet care, medicines, health conditions, breeds, or anything pet-related! 🐾</div>
+       </div>
+      </div>
+      <div class="flex gap-2">
+       <input id="chat-input" type="text" placeholder="Ask about pet care, medicines, breeds..." class="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+       <button id="chat-send" class="bg-gradient-to-r from-orange-500 to-pink-500 rounded-xl px-5 py-3 font-medium text-sm hover:opacity-90 transition-opacity">Send</button>
+      </div>
+     </div>
+    </div>
+
+    <!-- SECTION 7: Clients -->
+    <div id="section-clients" class="section-page fade-in">
+     <h3 class="text-2xl font-bold mb-6 flex items-center gap-2"><i data-lucide="users" class="w-6 h-6 text-cyan-400"></i> Our Clients &amp; Adopters</h3>
+     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="clients-grid">
+      <p class="text-gray-400">Loading clients...</p>
+     </div>
+    </div>
+
+   </main>
+
+   <!-- Pet Detail Modal -->
+   <div id="pet-modal" class="fixed inset-0 z-[100] hidden items-center justify-center p-4" style="background: rgba(0,0,0,0.8);">
+    <div class="pet-modal glass rounded-2xl max-w-lg w-full max-h-[85%] overflow-y-auto p-6">
+     <div class="flex justify-between items-start mb-4">
+      <h3 id="modal-title" class="text-2xl font-bold text-orange-300"></h3>
+      <button id="modal-close" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+     </div>
+     <div id="modal-content"></div>
+    </div>
+   </div>
+  </div>
+
+  <script>
+   // ===== BACKEND URL (Render) =====
+   const API_URL = "https://petsphere-api.onrender.com";
+
+   // ===== AUTH =====
+   let currentUser = null;
+
+   function showAuthModal() {
+     document.getElementById('auth-modal').style.display = 'flex';
+   }
+
+   function closeAuthModal() {
+     document.getElementById('auth-modal').style.display = 'none';
+   }
+
+   function switchTab(tab) {
+     if (tab === 'login') {
+       document.getElementById('form-login').classList.remove('hidden');
+       document.getElementById('form-register').classList.add('hidden');
+       document.getElementById('tab-login').className = 'flex-1 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium';
+       document.getElementById('tab-register').className = 'flex-1 py-2 rounded-lg bg-white/10 text-gray-300 text-sm font-medium';
+     } else {
+       document.getElementById('form-register').classList.remove('hidden');
+       document.getElementById('form-login').classList.add('hidden');
+       document.getElementById('tab-register').className = 'flex-1 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium';
+       document.getElementById('tab-login').className = 'flex-1 py-2 rounded-lg bg-white/10 text-gray-300 text-sm font-medium';
+     }
+   }
+
+   async function handleLogin() {
+     const email = document.getElementById('login-email').value;
+     const password = document.getElementById('login-password').value;
+     const msg = document.getElementById('auth-message');
+     if (!email || !password) {
+       msg.textContent = 'Please fill in all fields';
+       msg.classList.remove('hidden');
+       return;
+     }
+     try {
+       const res = await fetch(`${API_URL}/api/auth/login`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ email, password })
+       });
+       const data = await res.json();
+       if (data.error) {
+         msg.textContent = data.error;
+         msg.classList.remove('hidden');
+         return;
+       }
+       currentUser = data.user;
+       localStorage.setItem('petsphere_token', data.session.access_token);
+       localStorage.setItem('petsphere_user', JSON.stringify(data.user));
+       closeAuthModal();
+       updateNavUser();
+       loadAllData();
+     } catch (err) {
+       msg.textContent = 'Login failed. The server may be waking up, please try again in 30 seconds.';
+       msg.classList.remove('hidden');
+     }
+   }
+
+   async function handleRegister() {
+     const name = document.getElementById('register-name').value;
+     const email = document.getElementById('register-email').value;
+     const password = document.getElementById('register-password').value;
+     const msg = document.getElementById('auth-message');
+     if (!name || !email || !password) {
+       msg.textContent = 'Please fill in all fields';
+       msg.classList.remove('hidden');
+       return;
+     }
+     try {
+       const res = await fetch(`${API_URL}/api/auth/register`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ name, email, password })
+       });
+       const data = await res.json();
+       if (data.error) {
+         msg.textContent = data.error;
+         msg.classList.remove('hidden');
+         return;
+       }
+       msg.textContent = '✅ Account created! Please login.';
+       msg.classList.remove('hidden');
+       msg.classList.remove('text-red-400');
+       msg.classList.add('text-green-400');
+       switchTab('login');
+     } catch (err) {
+       msg.textContent = 'Registration failed. The server may be waking up, please try again in 30 seconds.';
+       msg.classList.remove('hidden');
+     }
+   }
+
+   function updateNavUser() {
+     const user = JSON.parse(localStorage.getItem('petsphere_user'));
+     if (user) {
+       document.getElementById('nav-user').innerHTML = `
+         <span class="text-sm text-gray-300">👤 ${user.email}</span>
+         <button onclick="handleLogout()" class="text-xs bg-red-500/20 text-red-300 px-3 py-1 rounded-lg hover:bg-red-500/40">Logout</button>
+       `;
+     }
+   }
+
+   async function handleLogout() {
+     try {
+       await fetch(`${API_URL}/api/auth/logout`, { method: 'POST' });
+     } catch (err) {
+       console.error('Logout request failed:', err);
+     }
+     localStorage.removeItem('petsphere_token');
+     localStorage.removeItem('petsphere_user');
+     currentUser = null;
+     document.getElementById('nav-user').innerHTML = `
+       <button onclick="showAuthModal()" class="bg-gradient-to-r from-orange-500 to-pink-500 px-5 py-2 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity">Login</button>
+     `;
+   }
+
+   const savedUser = localStorage.getItem('petsphere_user');
+   if (savedUser) {
+     currentUser = JSON.parse(savedUser);
+     updateNavUser();
+   }
+
+   document.getElementById('auth-modal').addEventListener('click', (e) => {
+     if (e.target === document.getElementById('auth-modal')) closeAuthModal();
+   });
+
+   // ===== LIVE DATA FROM SUPABASE =====
+   let animals = [];
+   let donations = [];
+   let rescues = [];
+   let vetAppointments = [];
+   let clients = [];
+
+   const colors = [
+     "from-amber-500 to-orange-500",
+     "from-blue-500 to-indigo-500",
+     "from-green-500 to-teal-500",
+     "from-pink-500 to-rose-500",
+     "from-purple-500 to-violet-500",
+     "from-cyan-500 to-blue-500"
+   ];
+
+   // ===== fault-tolerant, sequential data loading =====
+   async function loadAllData() {
+     try {
+       animals = await fetch(`${API_URL}/api/animals`).then(r => r.json());
+       renderAnimals();
+       renderAdoption();
+       lucide.createIcons();
+       console.log('✅ Loaded animals');
+     } catch (err) {
+       console.error('❌ Failed to load animals:', err);
+     }
+
+     try {
+       donations = await fetch(`${API_URL}/api/donations`).then(r => r.json());
+       renderDonations();
+       console.log('✅ Loaded donations');
+     } catch (err) {
+       console.error('❌ Failed to load donations:', err);
+     }
+
+     try {
+       rescues = await fetch(`${API_URL}/api/rescues`).then(r => r.json());
+       renderRescues();
+       console.log('✅ Loaded rescues');
+     } catch (err) {
+       console.error('❌ Failed to load rescues:', err);
+     }
+
+     try {
+       vetAppointments = await fetch(`${API_URL}/api/veterinary`).then(r => r.json());
+       renderVet();
+       console.log('✅ Loaded veterinary');
+     } catch (err) {
+       console.error('❌ Failed to load veterinary:', err);
+     }
+
+     try {
+       clients = await fetch(`${API_URL}/api/clients`).then(r => r.json());
+       renderClients();
+       console.log('✅ Loaded clients');
+     } catch (err) {
+       console.error('❌ Failed to load clients:', err);
+     }
+
+     lucide.createIcons();
+   }
+
+   // ===== RENDER FUNCTIONS =====
+   function renderAnimals() {
+     const grid = document.getElementById('animals-grid');
+     grid.innerHTML = animals.map((a, i) => `
+       <div class="card-hover glass rounded-2xl overflow-hidden cursor-pointer" onclick="showPetModal('${a.id}')">
+         <div class="h-40 bg-gradient-to-br ${colors[i % colors.length]} flex items-center justify-center text-6xl">${a.emoji}</div>
+         <div class="p-5">
+           <h4 class="text-lg font-bold text-white">${a.name}</h4>
+           <p class="text-sm text-gray-400">${a.breed}</p>
+           <div class="flex gap-2 mt-3">
+             <span class="text-xs bg-white/10 px-2 py-1 rounded-full">${a.age}</span>
+             <span class="text-xs bg-green-500/20 text-green-300 px-2 py-1 rounded-full">${a.health.split(' - ')[0]}</span>
+           </div>
+           <p class="text-xs text-gray-500 mt-2">Click for full details →</p>
+         </div>
+       </div>
+     `).join('');
+   }
+
+   function renderAdoption() {
+     const grid = document.getElementById('adoption-grid');
+     grid.innerHTML = animals.map((a, i) => `
+       <div class="glass rounded-2xl p-5 card-hover cursor-pointer" onclick="showPetModal('${a.id}')">
+         <div class="flex gap-4 items-start">
+           <div class="w-16 h-16 bg-gradient-to-br ${colors[i % colors.length]} rounded-xl flex items-center justify-center text-3xl flex-shrink-0">${a.emoji}</div>
+           <div class="flex-1">
+             <h4 class="font-bold text-white">${a.name}</h4>
+             <p class="text-xs text-gray-400">${a.breed} • ${a.age}</p>
+             <p class="text-xs mt-1 ${a.adoptionStatus === 'available' ? 'text-orange-300' : 'text-green-300'}">${a.adoptionStatus === 'available' ? '🏠 Available for Adoption' : '✅ Currently with ' + a.parent}</p>
+             <p class="text-xs text-gray-500 mt-1">📍 ${a.location}</p>
+           </div>
+         </div>
+         <div class="mt-3 pt-3 border-t border-white/10 text-xs text-gray-400">
+           <p><strong>Health:</strong> ${a.health}</p>
+           <p><strong>Contact:</strong> ${a.parentPhone}</p>
+         </div>
+       </div>
+     `).join('');
+   }
+
+   function renderDonations() {
+     const grid = document.getElementById('donation-grid');
+     grid.innerHTML = donations.map((d, i) => `
+       <div class="glass rounded-2xl p-5 card-hover">
+         <div class="flex justify-between items-start mb-3">
+           <div>
+             <h4 class="font-bold text-white">${d.donor}</h4>
+             <p class="text-xs text-gray-400">${d.date}</p>
+           </div>
+           <span class="text-lg font-bold text-green-400">${d.amount}</span>
+         </div>
+         <div class="flex items-center gap-3 mb-3">
+           <span class="text-2xl">${d.emoji}</span>
+           <div>
+             <p class="text-sm text-white">${d.pet}</p>
+             <p class="text-xs text-gray-400">${d.condition}</p>
+           </div>
+         </div>
+         <div class="flex gap-2">
+           <span class="text-xs px-2 py-1 rounded-full ${d.status === 'Recovered' ? 'bg-green-500/20 text-green-300' : d.status === 'Ongoing' ? 'bg-yellow-500/20 text-yellow-300' : 'bg-blue-500/20 text-blue-300'}">${d.status}</span>
+           ${d.medical ? '<span class="text-xs px-2 py-1 rounded-full bg-red-500/20 text-red-300">Medical Support</span>' : ''}
+         </div>
+       </div>
+     `).join('');
+   }
+
+   function renderRescues() {
+     const grid = document.getElementById('rescue-grid');
+     grid.innerHTML = rescues.map(r => `
+       <div class="glass rounded-2xl p-5 card-hover">
+         <div class="flex items-center gap-3 mb-3">
+           <span class="text-3xl">${r.emoji}</span>
+           <div>
+             <h4 class="font-bold text-white">${r.pet}</h4>
+             <p class="text-xs text-gray-400">${r.date}</p>
+           </div>
+           <span class="ml-auto text-xs px-2 py-1 rounded-full ${r.severity === 'Critical' ? 'bg-red-500/20 text-red-300' : r.severity === 'Moderate' ? 'bg-yellow-500/20 text-yellow-300' : 'bg-green-500/20 text-green-300'}">${r.severity}</span>
+         </div>
+         <div class="space-y-2 text-sm">
+           <p><span class="text-gray-400">Condition:</span> <span class="text-white">${r.condition}</span></p>
+           <p><span class="text-gray-400">Status:</span> <span class="${r.status.includes('OK') ? 'text-green-300' : 'text-yellow-300'}">${r.status}</span></p>
+           <p><span class="text-gray-400">Outcome:</span> <span class="text-gray-200">${r.outcome}</span></p>
+         </div>
+       </div>
+     `).join('');
+   }
+
+   function renderVet() {
+     const grid = document.getElementById('vet-grid');
+     grid.innerHTML = vetAppointments.map(v => `
+       <div class="glass rounded-2xl p-5 card-hover">
+         <div class="flex items-center gap-3 mb-4">
+           <span class="text-3xl">${v.emoji}</span>
+           <div>
+             <h4 class="font-bold text-white">${v.pet}</h4>
+             <p class="text-xs text-orange-300">${v.condition}</p>
+           </div>
+         </div>
+         <div class="space-y-2 text-sm">
+           <p class="flex items-center gap-2"><i data-lucide="user" class="w-3 h-3 text-blue-400"></i> <span class="text-gray-200">${v.doctor}</span></p>
+           <p class="flex items-center gap-2"><i data-lucide="building" class="w-3 h-3 text-green-400"></i> <span class="text-gray-200">${v.hospital}</span></p>
+           <p class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3 h-3 text-pink-400"></i> <span class="text-gray-400">${v.address}</span></p>
+           <p class="flex items-center gap-2"><i data-lucide="calendar" class="w-3 h-3 text-orange-400"></i> <span class="text-white font-medium">${v.date} at ${v.time}</span></p>
+         </div>
+       </div>
+     `).join('');
+   }
+
+   function renderClients() {
+     const grid = document.getElementById('clients-grid');
+     grid.innerHTML = clients.map(c => `
+       <div class="glass rounded-2xl p-5 card-hover">
+         <div class="flex items-center gap-3 mb-4">
+           <div class="w-12 h-12 bg-gradient-to-br from-cyan-500 to-blue-500 rounded-full flex items-center justify-center text-lg font-bold">${c.name.split(' ').map(n=>n[0]).join('')}</div>
+           <div>
+             <h4 class="font-bold text-white">${c.name}</h4>
+             <p class="text-xs text-cyan-300">${c.role}</p>
+           </div>
+         </div>
+         <div class="space-y-2 text-sm">
+           <p class="text-gray-300">🐾 ${c.pets}</p>
+           <p class="text-gray-400">📍 ${c.location}</p>
+           <p class="text-gray-400">📞 ${c.phone}</p>
+           <p class="text-gray-400">✉️ ${c.email}</p>
+           <p class="text-gray-500 text-xs">Member since ${c.since}</p>
+         </div>
+       </div>
+     `).join('');
+   }
+
+   // ===== MODALS =====
+   function showPetModal(id) {
+     const pet = animals.find(a => a.id === id);
+     if (!pet) return;
+     document.getElementById('modal-title').textContent = pet.name;
+     document.getElementById('modal-content').innerHTML = `
+       <div class="h-32 bg-gradient-to-br from-amber-500 to-orange-500 rounded-xl flex items-center justify-center text-6xl mb-4">${pet.emoji}</div>
+       <div class="space-y-3 text-sm mb-6">
+         <div class="grid grid-cols-2 gap-3">
+           <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Breed</p><p class="text-white font-medium">${pet.breed}</p></div>
+           <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Age</p><p class="text-white font-medium">${pet.age}</p></div>
+         </div>
+         <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Health Condition</p><p class="text-white">${pet.health}</p></div>
+         <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Activities</p><p class="text-white">${pet.activity}</p></div>
+         <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Location</p><p class="text-white">${pet.location}</p></div>
+         <div class="bg-white/5 rounded-lg p-3"><p class="text-gray-400 text-xs">Current Parent</p><p class="text-white">${pet.parent}</p><p class="text-gray-400">${pet.parentPhone}</p></div>
+       </div>
+       ${pet.adoptionStatus === 'available' ? `
+       <div class="border-t border-white/10 pt-4">
+         <h4 class="text-lg font-bold text-orange-300 mb-4">🏠 Apply to Adopt ${pet.name}</h4>
+         <div class="space-y-3">
+           <input id="adopt-name" type="text" placeholder="Your full name" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+           <input id="adopt-email" type="email" placeholder="Your email" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+           <input id="adopt-phone" type="text" placeholder="Your phone number" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+           <input id="adopt-address" type="text" placeholder="Your home address" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+           <select id="adopt-experience" class="w-full bg-gray-800 border border-white/20 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-orange-400">
+             <option value="">Pet experience level</option>
+             <option value="first-time">First time owner</option>
+             <option value="some">Some experience</option>
+             <option value="experienced">Very experienced</option>
+           </select>
+           <input id="adopt-otherpets" type="text" placeholder="Other pets at home (or none)" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400">
+           <textarea id="adopt-reason" placeholder="Why do you want to adopt ${pet.name}?" rows="3" class="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-orange-400 resize-none"></textarea>
+           <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+             <input id="adopt-yard" type="checkbox" class="w-4 h-4">
+             I have a yard or outdoor space
+           </label>
+           <button onclick="submitAdoption('${pet.id}', '${pet.name}')" class="w-full bg-gradient-to-r from-orange-500 to-pink-500 rounded-xl py-3 font-medium text-white hover:opacity-90">
+             Submit Adoption Application 🐾
+           </button>
+           <p id="adopt-message" class="text-center text-sm hidden"></p>
+         </div>
+       </div>
+       ` : `
+       <div class="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 text-center">
+         <p class="text-yellow-300">⚠️ ${pet.name} is currently with ${pet.parent} and not available for adoption.</p>
+       </div>
+       `}
+     `;
+     document.getElementById('pet-modal').classList.remove('hidden');
+     document.getElementById('pet-modal').classList.add('flex');
+   }
+
+   async function submitAdoption(petId, petName) {
+     const name = document.getElementById('adopt-name').value;
+     const email = document.getElementById('adopt-email').value;
+     const phone = document.getElementById('adopt-phone').value;
+     const address = document.getElementById('adopt-address').value;
+     const experience = document.getElementById('adopt-experience').value;
+     const otherpets = document.getElementById('adopt-otherpets').value;
+     const reason = document.getElementById('adopt-reason').value;
+     const yard = document.getElementById('adopt-yard').checked;
+     const msg = document.getElementById('adopt-message');
+
+     if (!name || !email || !phone || !address || !reason) {
+       msg.textContent = '❌ Please fill in all required fields';
+       msg.className = 'text-center text-sm text-red-400';
+       msg.classList.remove('hidden');
+       return;
+     }
+
+     try {
+       const res = await fetch(`${API_URL}/api/adoptions`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+           pet_id: petId,
+           pet_name: petName,
+           applicant_name: name,
+           applicant_email: email,
+           applicant_phone: phone,
+           applicant_address: address,
+           has_yard: yard,
+           pet_experience: experience,
+           other_pets: otherpets,
+           reason: reason
+         })
+       });
+       const data = await res.json();
+       if (data.error) {
+         msg.textContent = '❌ ' + data.error;
+         msg.className = 'text-center text-sm text-red-400';
+       } else {
+         msg.textContent = '✅ Application submitted! We will contact you soon.';
+         msg.className = 'text-center text-sm text-green-400';
+       }
+       msg.classList.remove('hidden');
+     } catch (err) {
+       msg.textContent = '❌ Failed to submit. The server may be waking up, please try again in 30 seconds.';
+       msg.className = 'text-center text-sm text-red-400';
+       msg.classList.remove('hidden');
+     }
+   }
+
+   // ===== NAVIGATION =====
+   document.querySelectorAll('.nav-item').forEach(btn => {
+     btn.addEventListener('click', () => {
+       document.querySelectorAll('.nav-item').forEach(b => { b.classList.remove('active'); b.classList.add('text-gray-300'); });
+       btn.classList.add('active');
+       btn.classList.remove('text-gray-300');
+       const section = btn.dataset.section;
+       document.querySelectorAll('.section-page').forEach(s => s.classList.remove('active'));
+       document.getElementById(`section-${section}`).classList.add('active');
+     });
+   });
+
+   document.getElementById('modal-close').addEventListener('click', () => {
+     document.getElementById('pet-modal').classList.add('hidden');
+     document.getElementById('pet-modal').classList.remove('flex');
+   });
+   document.getElementById('pet-modal').addEventListener('click', (e) => {
+     if (e.target === document.getElementById('pet-modal')) {
+       document.getElementById('pet-modal').classList.add('hidden');
+       document.getElementById('pet-modal').classList.remove('flex');
+     }
+   });
+
+   // ===== AI CHAT (connected to Groq backend) =====
+   let conversationHistory = [];
+
+   function addChatMessage(text, isUser) {
+     const container = document.getElementById('chat-messages');
+     const div = document.createElement('div');
+     div.className = 'chat-bubble flex gap-3' + (isUser ? ' justify-end' : '');
+     const formatted = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+     if (isUser) {
+       div.innerHTML = `<div class="bg-orange-500/30 rounded-xl rounded-tr-none p-3 text-sm text-white max-w-[80%]">${formatted}</div><div class="w-8 h-8 bg-orange-500/30 rounded-full flex items-center justify-center flex-shrink-0"><i data-lucide="user" class="w-4 h-4 text-orange-300"></i></div>`;
+     } else {
+       div.innerHTML = `<div class="w-8 h-8 bg-purple-500/30 rounded-full flex items-center justify-center flex-shrink-0"><i data-lucide="bot" class="w-4 h-4 text-purple-300"></i></div><div class="glass rounded-xl rounded-tl-none p-3 text-sm text-gray-200 max-w-[80%]">${formatted}</div>`;
+     }
+     container.appendChild(div);
+     container.scrollTop = container.scrollHeight;
+     lucide.createIcons();
+     return div;
+   }
+
+   function addTypingIndicator() {
+     const container = document.getElementById('chat-messages');
+     const div = document.createElement('div');
+     div.id = 'typing-indicator';
+     div.className = 'chat-bubble flex gap-3';
+     div.innerHTML = `
+       <div class="w-8 h-8 bg-purple-500/30 rounded-full flex items-center justify-center flex-shrink-0">
+         <i data-lucide="bot" class="w-4 h-4 text-purple-300"></i>
+       </div>
+       <div class="glass rounded-xl rounded-tl-none p-3 text-sm text-gray-200">
+         <div class="typing-indicator"><span></span><span></span><span></span></div>
+       </div>`;
+     container.appendChild(div);
+     container.scrollTop = container.scrollHeight;
+     lucide.createIcons();
+   }
+
+   function removeTypingIndicator() {
+     const el = document.getElementById('typing-indicator');
+     if (el) el.remove();
+   }
+
+   async function sendMessage() {
+     const input = document.getElementById('chat-input');
+     const sendBtn = document.getElementById('chat-send');
+     const msg = input.value.trim();
+     if (!msg) return;
+
+     addChatMessage(msg, true);
+     input.value = '';
+     sendBtn.disabled = true;
+     sendBtn.textContent = '...';
+
+     addTypingIndicator();
+
+     try {
+       const res = await fetch(`${API_URL}/api/ai/chat`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+           message: msg,
+           conversationHistory: conversationHistory
+         })
+       });
+
+       const data = await res.json();
+       removeTypingIndicator();
+
+       if (data.error) {
+         addChatMessage('⚠️ Error: ' + data.error, false);
+       } else {
+         addChatMessage(data.reply, false);
+         // Keep the last 10 messages so the AI remembers the conversation
+         conversationHistory.push({ role: 'user', content: msg });
+         conversationHistory.push({ role: 'assistant', content: data.reply });
+         conversationHistory = conversationHistory.slice(-10);
+       }
+     } catch (err) {
+       removeTypingIndicator();
+       addChatMessage('⚠️ Could not connect to the AI. The server may be waking up, please try again in 30 seconds.', false);
+     }
+
+     sendBtn.disabled = false;
+     sendBtn.textContent = 'Send';
+   }
+
+   document.getElementById('chat-send').addEventListener('click', sendMessage);
+
+   document.getElementById('chat-input').addEventListener('keydown', (e) => {
+     if (e.key === 'Enter') sendMessage();
+   });
+
+   // ===== INITIALIZE =====
+   lucide.createIcons();
+   loadAllData();
+  </script>
+ </body>
+</html>
