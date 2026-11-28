@@ -1,0 +1,685 @@
+{
+  "name": "petsphere-backend",
+  "version": "1.0.0",
+  "description": "PETSPHERE - Pet Protection & Adoption Backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mongoose": "^7.0.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.0",
+    "dotenv": "^16.0.3",
+    "multer": "^1.4.5-lts.1",
+    "cors": "^2.8.5",
+    "express-validator": "^7.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.20"
+  }
+}
+
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+const dotenv = require('dotenv');
+const path = require('path');
+
+dotenv.config();
+
+const app = express();
+
+// Middleware
+app.use(cors());
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// MongoDB Connection
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/petsphere')
+  .then(() => console.log('MongoDB connected'))
+  .catch(err => console.log('MongoDB connection error:', err));
+
+// Routes
+app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/animals', require('./routes/animalRoutes'));
+app.use('/api/adoption', require('./routes/adoptionRoutes'));
+app.use('/api/donations', require('./routes/donationRoutes'));
+app.use('/api/rescue', require('./routes/rescueRoutes'));
+app.use('/api/veterinary', require('./routes/veterinaryRoutes'));
+app.use('/api/clients', require('./routes/clientRoutes'));
+
+// Health check
+app.get('/health', (req, res) => {
+  res.json({ status: 'PETSPHERE Backend is running! 🐾' });
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`🐾 PETSPHERE Backend running on port ${PORT}`);
+});
+
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+
+const UserSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  email: { type: String, required: true, unique: true },
+  password: { type: String, required: true },
+  phone: String,
+  role: { type: String, enum: ['admin', 'donor', 'adopter', 'veterinarian', 'volunteer'], default: 'adopter' },
+  location: String,
+  createdAt: { type: Date, default: Date.now }
+});
+
+// Hash password before saving
+UserSchema.pre('save', async function(next) {
+  if (!this.isModified('password')) return next();
+  this.password = await bcrypt.hash(this.password, 10);
+  next();
+});
+
+// Compare password
+UserSchema.methods.comparePassword = async function(password) {
+  return await bcrypt.compare(password, this.password);
+};
+
+module.exports = mongoose.model('User', UserSchema);
+
+const mongoose = require('mongoose');
+
+const AnimalSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  breed: String,
+  age: String,
+  emoji: String,
+  health: String,
+  activity: String,
+  location: String,
+  photo: String,
+  adoptionStatus: { type: String, enum: ['available', 'adopted', 'fostered'], default: 'available' },
+  parent: String,
+  parentPhone: String,
+  medicalRecords: [{
+    date: Date,
+    condition: String,
+    treatment: String,
+    doctorName: String,
+    cost: Number
+  }],
+  rescueDetails: {
+    rescueDate: Date,
+    rescueCondition: String,
+    severity: String
+  },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+
+module.exports = mongoose.model('Animal', AnimalSchema);
+
+const mongoose = require('mongoose');
+
+const AdoptionSchema = new mongoose.Schema({
+  petId: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal', required: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  applicationDate: { type: Date, default: Date.now },
+  status: { type: String, enum: ['pending', 'approved', 'rejected', 'completed'], default: 'pending' },
+  homeInspectionDate: Date,
+  homeInspectionPassed: Boolean,
+  adoptionDate: Date,
+  notes: String,
+  conditions: {
+    hasYard: Boolean,
+    petExperience: String,
+    workSchedule: String,
+    otherPets: String
+  }
+});
+
+module.exports = mongoose.model('Adoption', AdoptionSchema);
+
+const mongoose = require('mongoose');
+
+const DonationSchema = new mongoose.Schema({
+  donorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  amount: { type: Number, required: true },
+  petId: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal' },
+  purpose: String,
+  donationDate: { type: Date, default: Date.now },
+  status: { type: String, enum: ['pending', 'received', 'used'], default: 'pending' },
+  petConditionAfter: String,
+  medicalSupport: Boolean,
+  images: [String],
+  receipt: String
+});
+
+module.exports = mongoose.model('Donation', DonationSchema);
+
+const mongoose = require('mongoose');
+
+const RescueSchema = new mongoose.Schema({
+  petName: String,
+  condition: { type: String, required: true },
+  severity: { type: String, enum: ['low', 'moderate', 'critical'], default: 'moderate' },
+  location: String,
+  rescueDate: { type: Date, default: Date.now },
+  rescueTeam: [String],
+  status: { type: String, enum: ['ongoing', 'successful', 'transferred'], default: 'ongoing' },
+  outcome: String,
+  images: [String],
+  petId: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal' },
+  cost: Number
+});
+
+module.exports = mongoose.model('Rescue', RescueSchema);
+
+const mongoose = require('mongoose');
+
+const VeterinarySchema = new mongoose.Schema({
+  petId: { type: mongoose.Schema.Types.ObjectId, ref: 'Animal', required: true },
+  doctorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  doctorName: String,
+  hospitalName: String,
+  hospitalAddress: String,
+  appointmentDate: Date,
+  appointmentTime: String,
+  condition: String,
+  notes: String,
+  prescriptions: [{
+    medicine: String,
+    dosage: String,
+    duration: String
+  }],
+  status: { type: String, enum: ['scheduled', 'completed', 'cancelled'], default: 'scheduled' },
+  cost: Number
+});
+
+module.exports = mongoose.model('VeterinaryAppointment', VeterinarySchema);
+
+const mongoose = require('mongoose');
+
+const ClientSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  name: String,
+  role: { type: String, enum: ['adopter', 'donor', 'volunteer', 'foster_parent'], required: true },
+  pets: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Animal' }],
+  since: { type: Date, default: Date.now },
+  location: String,
+  phone: String,
+  email: String,
+  totalDonations: { type: Number, default: 0 },
+  adoptedCount: { type: Number, default: 0 },
+  hoursVolunteered: { type: Number, default: 0 }
+});
+
+module.exports = mongoose.model('Client', ClientSchema);
+
+const jwt = require('jsonwebtoken');
+
+const auth = (req, res, next) => {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  
+  if (!token) {
+    return res.status(401).json({ error: 'No token provided' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your_jwt_secret');
+    req.userId = decoded.userId;
+    req.userRole = decoded.role;
+    next();
+  } catch (error) {
+    res.status(401).json({ error: 'Invalid token' });
+  }
+};
+
+module.exports = auth;
+
+const express = require('express');
+const router = express.Router();
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+// Register
+router.post('/register', async (req, res) => {
+  try {
+    const { name, email, password, phone, role, location } = req.body;
+
+    let user = await User.findOne({ email });
+    if (user) return res.status(400).json({ error: 'User already exists' });
+
+    user = new User({ name, email, password, phone, role: role || 'adopter', location });
+    await user.save();
+
+    const token = jwt.sign(
+      { userId: user._id, role: user.role },
+      process.env.JWT_SECRET || 'your_jwt_secret',
+      { expiresIn: '7d' }
+    );
+
+    res.status(201).json({
+      message: 'User registered successfully',
+      token,
+      user: { id: user._id, name: user.name, email: user.email, role: user.role }
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Login
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const user = await User.findOne({ email });
+    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
+
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) return res.status(401).json({ error: 'Invalid credentials' });
+
+    const token = jwt.sign(
+      { userId: user._id, role: user.role },
+      process.env.JWT_SECRET || 'your_jwt_secret',
+      { expiresIn: '7d' }
+    );
+
+    res.json({
+      message: 'Login successful',
+      token,
+      user: { id: user._id, name: user.name, email: user.email, role: user.role }
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Animal = require('../models/Animal');
+
+// Get all animals
+router.get('/', async (req, res) => {
+  try {
+    const animals = await Animal.find().sort({ createdAt: -1 });
+    res.json(animals);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get animal by ID
+router.get('/:id', async (req, res) => {
+  try {
+    const animal = await Animal.findById(req.params.id);
+    if (!animal) return res.status(404).json({ error: 'Animal not found' });
+    res.json(animal);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Create animal (Admin only)
+router.post('/', auth, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+
+    const { name, breed, age, health, activity, location, emoji, photo } = req.body;
+    const animal = new Animal({ name, breed, age, health, activity, location, emoji, photo });
+    await animal.save();
+    res.status(201).json(animal);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update animal
+router.put('/:id', auth, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+
+    const animal = await Animal.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!animal) return res.status(404).json({ error: 'Animal not found' });
+    res.json(animal);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Delete animal
+router.delete('/:id', auth, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+
+    const animal = await Animal.findByIdAndDelete(req.params.id);
+    if (!animal) return res.status(404).json({ error: 'Animal not found' });
+    res.json({ message: 'Animal deleted' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Adoption = require('../models/Adoption');
+
+// Submit adoption application
+router.post('/apply', auth, async (req, res) => {
+  try {
+    const { petId, conditions, notes } = req.body;
+    const adoption = new Adoption({
+      petId,
+      userId: req.userId,
+      conditions,
+      notes
+    });
+    await adoption.save();
+    res.status(201).json(adoption);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get adoption applications
+router.get('/', auth, async (req, res) => {
+  try {
+    const adoptions = await Adoption.find()
+      .populate('petId')
+      .populate('userId')
+      .sort({ applicationDate: -1 });
+    res.json(adoptions);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update adoption status
+router.put('/:id', auth, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+
+    const adoption = await Adoption.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!adoption) return res.status(404).json({ error: 'Adoption not found' });
+    res.json(adoption);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Donation = require('../models/Donation');
+
+// Create donation
+router.post('/', auth, async (req, res) => {
+  try {
+    const { amount, petId, purpose, petConditionAfter, medicalSupport } = req.body;
+    const donation = new Donation({
+      donorId: req.userId,
+      amount,
+      petId,
+      purpose,
+      petConditionAfter,
+      medicalSupport
+    });
+    await donation.save();
+    res.status(201).json(donation);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get all donations
+router.get('/', async (req, res) => {
+  try {
+    const donations = await Donation.find()
+      .populate('donorId')
+      .populate('petId')
+      .sort({ donationDate: -1 });
+    res.json(donations);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get user's donations
+router.get('/user/:userId', async (req, res) => {
+  try {
+    const donations = await Donation.find({ donorId: req.params.userId })
+      .populate('petId')
+      .sort({ donationDate: -1 });
+    res.json(donations);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Rescue = require('../models/Rescue');
+
+// Create rescue record
+router.post('/', auth, async (req, res) => {
+  try {
+    const { petName, condition, severity, location, outcome, rescueTeam, petId, cost } = req.body;
+    const rescue = new Rescue({
+      petName,
+      condition,
+      severity,
+      location,
+      outcome,
+      rescueTeam,
+      petId,
+      cost
+    });
+    await rescue.save();
+    res.status(201).json(rescue);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get all rescue operations
+router.get('/', async (req, res) => {
+  try {
+    const rescues = await Rescue.find()
+      .populate('petId')
+      .sort({ rescueDate: -1 });
+    res.json(rescues);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Update rescue status
+router.put('/:id', auth, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+
+    const rescue = await Rescue.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!rescue) return res.status(404).json({ error: 'Rescue not found' });
+    res.json(rescue);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const VeterinaryAppointment = require('../models/VeterinaryAppointment');
+
+// Schedule appointment
+router.post('/', auth, async (req, res) => {
+  try {
+    const { petId, doctorId, doctorName, hospitalName, hospitalAddress, appointmentDate, appointmentTime, condition, prescriptions, cost } = req.body;
+    const appointment = new VeterinaryAppointment({
+      petId,
+      doctorId,
+      doctorName,
+      hospitalName,
+      hospitalAddress,
+      appointmentDate,
+      appointmentTime,
+      condition,
+      prescriptions,
+      cost
+    });
+    await appointment.save();
+    res.status(201).json(appointment);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get all appointments
+router.get('/', async (req, res) => {
+  try {
+    const appointments = await VeterinaryAppointment.find()
+      .populate('petId')
+      .populate('doctorId')
+      .sort({ appointmentDate: -1 });
+    res.json(appointments);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get appointments for a pet
+router.get('/pet/:petId', async (req, res) => {
+  try {
+    const appointments = await VeterinaryAppointment.find({ petId: req.params.petId })
+      .populate('doctorId')
+      .sort({ appointmentDate: -1 });
+    res.json(appointments);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Client = require('../models/Client');
+
+// Create client profile
+router.post('/', auth, async (req, res) => {
+  try {
+    const { role, pets, hoursVolunteered } = req.body;
+    let client = await Client.findOne({ userId: req.userId });
+    
+    if (client) {
+      Object.assign(client, { role, pets, hoursVolunteered });
+      await client.save();
+    } else {
+      client = new Client({ userId: req.userId, role, pets, hoursVolunteered });
+      await client.save();
+    }
+    
+    res.status(201).json(client);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get all clients
+router.get('/', async (req, res) => {
+  try {
+    const clients = await Client.find()
+      .populate('userId')
+      .populate('pets');
+    res.json(clients);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Get client by ID
+router.get('/:id', async (req, res) => {
+  try {
+    const client = await Client.findById(req.params.id)
+      .populate('userId')
+      .populate('pets');
+    if (!client) return res.status(404).json({ error: 'Client not found' });
+    res.json(client);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;
+
+MONGODB_URI=mongodb://localhost:27017/petsphere
+JWT_SECRET=your_jwt_secret_key_change_this
+PORT=5000
+NODE_ENV=development
+
+How to Setup & Run Backend:
+Install Node.js (v14+)
+Install MongoDB locally or use MongoDB Atlas (cloud)
+Create project folder & files:
+mkdir petsphere-backend
+cd petsphere-backend
+npm init -y
+npm install
+Create folder structure:
+petsphere-backend/
+├── models/
+├── routes/
+├── middleware/
+├── server.js
+├── .env
+└── package.json
+Start backend:
+npm start
+Backend runs on: http://localhost:5000
+Example API Calls (Using Postman or curl):
+Register User:
+
+POST http://localhost:5000/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "John Doe",
+  "email": "john@example.com",
+  "password": "password123",
+  "role": "adopter",
+  "phone": "+1-555-0142",
+  "location": "Portland, OR"
+}
+
+Create Animal:
+
+POST http://localhost:5000/api/animals
+Authorization: Bearer <your_token>
+Content-Type: application/json
+
+{
+  "name": "Buddy",
+  "breed": "Golden Retriever",
+  "age": "3 years",
+  "health": "Healthy - Vaccinated",
+  "activity": "Loves fetch, swimming",
+  "location": "12 Oak Street, Portland",
+  "emoji": "🐕"
+}
