@@ -14,7 +14,7 @@ const app = express();
 // =========================
 // MIDDLEWARE
 // =========================
-// Set FRONTEND_URL in Render (e.g. https://petsphere.netlify.app) to lock CORS down.
+// Set FRONTEND_URL in Render (e.g. https://petsphere-care.netlify.app) to lock CORS down.
 // If it is not set, all origins are allowed (fine while testing).
 app.use(cors(process.env.FRONTEND_URL ? { origin: process.env.FRONTEND_URL } : {}));
 app.use(express.json());
@@ -26,11 +26,22 @@ app.use((req, res, next) => {
 });
 
 // =========================
-// SUPABASE CLIENT
+// SUPABASE CLIENTS
 // =========================
+// 1) DATA client: secret key, bypasses RLS, never holds a user session.
 const supabase = createClient(
   process.env.SUPABASE_URL,
-  process.env.SUPABASE_SECRET_KEY
+  process.env.SUPABASE_SECRET_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false } }
+);
+
+// 2) AUTH client: publishable key, used ONLY for user login.
+//    Keeping login separate stops a user's session from replacing the
+//    secret key on the data client (this caused the RLS error on adoptions).
+const supabaseAuth = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_PUBLISHABLE_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false } }
 );
 
 // Helper: copy only the allowed fields from the request body
@@ -176,7 +187,7 @@ app.get('/api/clients', async (req, res) => {
 // AUTH ROUTES
 // =========================
 
-// REGISTER
+// REGISTER (uses the secret-key data client for admin.createUser)
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password, name } = req.body;
@@ -202,7 +213,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// LOGIN
+// LOGIN (uses the separate auth client)
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -214,7 +225,7 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabaseAuth.auth.signInWithPassword({
       email,
       password
     });
@@ -230,15 +241,9 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// LOGOUT
+// LOGOUT (the server keeps no session, so the browser just discards its token)
 app.post('/api/auth/logout', async (req, res) => {
-  try {
-    const { error } = await supabase.auth.signOut();
-    if (error) return res.status(400).json({ error: error.message });
-    res.json({ message: 'Logged out successfully' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  res.json({ message: 'Logged out successfully' });
 });
 
 // =========================
@@ -263,6 +268,7 @@ app.post('/api/adoptions', async (req, res) => {
 });
 
 // Get all adoptions
+// NOTE: this is public right now. Add admin authentication before real use.
 app.get('/api/adoptions', async (req, res) => {
   try {
     const { data, error } = await supabase
