@@ -269,8 +269,12 @@ app.post('/api/adoptions', async (req, res) => {
 
 // Get all adoptions
 // NOTE: this is public right now. Add admin authentication before real use.
+// Get all adoptions (admin only: send header "x-admin-key")
 app.get('/api/adoptions', async (req, res) => {
   try {
+    if (!process.env.ADMIN_KEY || req.headers['x-admin-key'] !== process.env.ADMIN_KEY) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
     const { data, error } = await supabase
       .from('adoptions')
       .select('*')
